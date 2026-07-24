@@ -1051,6 +1051,23 @@ input[type="range"] {
 #screen-vote.on { display: flex; }
 #screen-vote .mode-card.sel-locked { opacity: 0.5; pointer-events: none; }
 
+/* SONG VOTE (timing.html rhythm battle online mode) */
+#screen-song-vote {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 20px;
+    height: 100vh;
+    height: 100dvh;
+    background: var(--bg);
+    text-align: center;
+    padding: 24px;
+}
+#screen-song-vote.on { display: flex; }
+#screen-song-vote .mode-card.sel-locked { opacity: 0.5; pointer-events: none; }
+#song-vote-choices { max-width: 640px; }
+
 /* TETRIS */
 .tetris-layout { display: flex; gap: 18px; justify-content: center; align-items: flex-start; padding: 16px; }
 .tetris-board-wrap { display: flex; justify-content: center; }
@@ -1427,6 +1444,7 @@ input[type="range"] {
     transition: width 0.2s ease;
 }
 
+.rhythm-song-name { font-size: 0.78rem; color: var(--dim); font-weight: 600; }
 .rhythm-combo { font-size: 1.3rem; font-weight: 800; color: var(--yellow); min-height: 1.6rem; }
 .rhythm-judgment { font-size: 1.1rem; font-weight: 800; min-height: 1.4rem; }
 .rhythm-judgment.pop { animation: rhythmJudgePop 0.3s ease; }

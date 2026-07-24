@@ -160,9 +160,18 @@
     <div class="countdown-num" id="countdown-num">3</div>
 </div>
 
+<!-- SONG VOTE SCREEN (online mode only) -->
+<div id="screen-song-vote">
+    <div class="online-vs-label" id="song-vote-vs"></div>
+    <h2 data-i18n="song_vote_h2">Vote for a Track</h2>
+    <div class="mode-grid" id="song-vote-choices"></div>
+    <div class="mm-status" id="song-vote-status"></div>
+</div>
+
 <!-- RHYTHM BATTLE SCREEN (online mode only) -->
 <div id="screen-rhythm">
     <div class="online-vs-label" id="rhythm-vs"></div>
+    <div class="rhythm-song-name" id="rhythm-song-name"></div>
     <div class="rhythm-health-wrap">
         <div class="rhythm-health-label rhythm-health-label-p1" id="rhythm-label-p1">P1</div>
         <div class="rhythm-health-bar"><div class="rhythm-health-fill" id="rhythm-health-fill"></div></div>
@@ -312,7 +321,9 @@ const I18N = {
     judge_good:     { en: 'Good', zh: 'Good' },
     judge_bad:      { en: 'Bad', zh: 'Bad' },
     judge_miss:     { en: 'Miss', zh: 'Miss' },
-    max_combo:      { en: 'Max Combo', zh: '最大连击' }
+    max_combo:      { en: 'Max Combo', zh: '最大连击' },
+    song_vote_h2:   { en: 'Vote for a Track', zh: '为曲目投票' },
+    vote_waiting:   { en: "Waiting for opponent's vote…", zh: '等待对手投票…' }
 };
 
 document.addEventListener('DOMContentLoaded', () => initI18n(I18N));
@@ -700,15 +711,16 @@ function makeSeededRandom(seed) {
 
 const RHYTHM_BPM = 100;
 const RHYTHM_BEAT_MS = 60000 / RHYTHM_BPM;
-const RHYTHM_NOTE_COUNT = 64;
+const RHYTHM_NOTE_COUNT = 64; // default length for songs that don't specify their own noteCount
 const RHYTHM_LANES = 4;
 const RHYTHM_TRAVEL_MS = 1400;
 const RHYTHM_LEAD_BEATS = 2;
 
-function generateChart(seed) {
+function generateChart(seed, noteCount) {
     const rand = makeSeededRandom(seed);
     const notes = [];
-    for (let i = 0; i < RHYTHM_NOTE_COUNT; i++) {
+    const count = noteCount || RHYTHM_NOTE_COUNT;
+    for (let i = 0; i < count; i++) {
         notes.push({ id: i, lane: Math.floor(rand() * RHYTHM_LANES), timeMs: (i + RHYTHM_LEAD_BEATS) * RHYTHM_BEAT_MS });
     }
     return notes;
@@ -746,7 +758,59 @@ function computeRhythmScore(counts) {
     return counts.sick * 10 + counts.good * 6 + counts.bad * 2;
 }
 
-// ─── AUDIO (original procedural beat, no copyrighted assets) ────
+// ─── AUDIO: five original tracks (no copyrighted assets) ────────
+// Each is an original chord progression + melodic phrase + kick + hi-hat,
+// synthesized live with oscillators/noise -- nothing sampled or transcribed
+// from any existing song. One track is picked deterministically per match
+// from the shared seed, so both players hear the same song. The first three
+// use the default (~64-note, ~40s) chart length; the last two override
+// noteCount for a longer ~90-100s chart.
+const RHYTHM_SONGS = [
+    {
+        name: 'Neon Standoff',
+        leadType: 'square',
+        scale: { 1: 220.00, 2: 246.94, 3: 261.63, 4: 293.66, 5: 329.63, 6: 349.23, 7: 392.00 }, // A minor
+        chordBass: [110.00, 87.31, 130.81, 98.00], // Am - F - C - G
+        melody: [1, 0, 3, 5, 3, 0, 6, 5, 4, 0, 3, 1, 0, 5, 6, 5]
+    },
+    {
+        name: 'Midnight Circuit',
+        leadType: 'triangle',
+        scale: { 1: 146.83, 2: 164.81, 3: 174.61, 4: 196.00, 5: 220.00, 6: 233.08, 7: 261.63 }, // D minor
+        chordBass: [146.83, 116.54, 87.31, 130.81], // Dm - Bb - F - C
+        melody: [1, 0, 0, 4, 0, 3, 0, 0, 5, 0, 0, 3, 0, 2, 0, 1]
+    },
+    {
+        name: 'Overclock',
+        leadType: 'sawtooth',
+        scale: { 1: 164.81, 2: 185.00, 3: 196.00, 4: 220.00, 5: 246.94, 6: 261.63, 7: 293.66 }, // E minor
+        chordBass: [82.41, 130.81, 98.00, 146.83], // Em - C - G - D
+        melody: [1, 3, 5, 3, 6, 5, 4, 3, 1, 3, 5, 6, 7, 6, 5, 3]
+    },
+    {
+        name: 'Signal Cascade',
+        leadType: 'triangle',
+        noteCount: 150, // ~90s at 100 BPM
+        scale: { 1: 196.00, 2: 220.00, 3: 233.08, 4: 261.63, 5: 293.66, 6: 311.13, 7: 349.23 }, // G minor
+        chordBass: [98.00, 130.81, 146.83, 155.56], // Gm - Cm - Dm - Eb
+        melody: [
+            1, 0, 3, 5, 3, 0, 4, 3, 0, 5, 6, 5, 0, 3, 1, 0,
+            5, 0, 6, 7, 6, 0, 5, 4, 0, 3, 4, 5, 0, 6, 7, 0
+        ]
+    },
+    {
+        name: 'Static Bloom',
+        leadType: 'square',
+        noteCount: 160, // ~96s at 100 BPM
+        scale: { 1: 246.94, 2: 277.18, 3: 293.66, 4: 329.63, 5: 369.99, 6: 392.00, 7: 440.00 }, // B minor
+        chordBass: [123.47, 98.00, 146.83, 92.50], // Bm - G - D - F#m
+        melody: [
+            1, 3, 5, 3, 1, 0, 6, 5, 0, 3, 5, 6, 5, 3, 1, 0,
+            5, 6, 7, 6, 5, 3, 4, 3, 0, 1, 3, 5, 6, 5, 3, 1
+        ]
+    }
+];
+
 let rhythmAudioCtx = null;
 function getRhythmAudioCtx() {
     if (rhythmAudioCtx) return rhythmAudioCtx;
@@ -771,16 +835,42 @@ function playRhythmBeep(freq, startTime, durationSec, type, gainVal) {
     osc.stop(startTime + durationSec);
 }
 
-function scheduleChartAudio(goAtMs) {
+function playRhythmHat(startTime, durationSec, gainVal) {
+    const ctx = getRhythmAudioCtx();
+    if (!ctx) return;
+    const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 6000;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(gainVal, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(startTime);
+    noise.stop(startTime + durationSec);
+}
+
+function scheduleChartAudio(goAtMs, song) {
     const ctx = getRhythmAudioCtx();
     if (!ctx) return;
     if (ctx.state === 'suspended') ctx.resume();
-    const BASS_NOTES = [110, 110, 146.83, 130.81];
     const startAudioTime = ctx.currentTime + Math.max(0, (goAtMs - netNow()) / 1000);
-    for (let i = 0; i < RHYTHM_NOTE_COUNT + RHYTHM_LEAD_BEATS; i++) {
+    const beatCount = (song.noteCount || RHYTHM_NOTE_COUNT) + RHYTHM_LEAD_BEATS;
+    for (let i = 0; i < beatCount; i++) {
         const t = startAudioTime + i * (RHYTHM_BEAT_MS / 1000);
-        playRhythmBeep(60, t, 0.12, 'sine', 0.3);
-        playRhythmBeep(BASS_NOTES[i % BASS_NOTES.length], t + 0.02, 0.25, 'triangle', 0.08);
+        playRhythmBeep(60, t, 0.12, 'sine', 0.3);           // kick, every beat
+        if (i % 2 === 1) playRhythmHat(t, 0.035, 0.05);      // hi-hat, off-beats
+        const chordIdx = Math.floor(i / 4) % song.chordBass.length;
+        playRhythmBeep(song.chordBass[chordIdx], t + 0.01, 0.28, 'triangle', 0.09); // bass
+        const degree = song.melody[i % song.melody.length];
+        if (degree !== 0) playRhythmBeep(song.scale[degree], t + 0.02, 0.22, song.leadType, 0.07); // lead
     }
 }
 
@@ -810,8 +900,10 @@ function startOnlineFlow() {
         onlineMatch.queueHandle = joinQueue('timing', {
             buildInitialState() {
                 return {
+                    phase: 'voting',
+                    p1Vote: null, p2Vote: null, songIndex: null,
                     seed: (Math.floor(netNow()) ^ Math.floor(Math.random() * 1e9)) >>> 0,
-                    goAtMs: netNow() + 3000,
+                    goAtMs: null,
                     health: 50,
                     p1Finished: false, p2Finished: false,
                     p1Counts: null, p2Counts: null,
@@ -820,6 +912,43 @@ function startOnlineFlow() {
             },
             onMatched(roomId) { enterOnlineRoom(roomId); },
             onError(err) { document.getElementById('mm-status').textContent = (err && err.message) || 'Error finding a match.'; }
+        });
+        buildSongVoteChoices();
+    });
+}
+
+function buildSongVoteChoices() {
+    const wrap = document.getElementById('song-vote-choices');
+    if (wrap.children.length) return;
+    RHYTHM_SONGS.forEach((song, i) => {
+        const durationSec = Math.round(((song.noteCount || RHYTHM_NOTE_COUNT) + RHYTHM_LEAD_BEATS) * RHYTHM_BEAT_MS / 1000);
+        const card = document.createElement('div');
+        card.className = 'mode-card';
+        card.innerHTML = '<h3>🎵 ' + song.name + '</h3><p>~' + durationSec + 's</p>';
+        card.onclick = () => castSongVote(i, card);
+        wrap.appendChild(card);
+    });
+}
+
+function castSongVote(index, cardEl) {
+    if (!onlineMatch || !onlineMatch.roomId) return;
+    document.querySelectorAll('#screen-song-vote .mode-card').forEach(c => c.classList.add('sel-locked'));
+    if (cardEl) cardEl.classList.remove('sel-locked');
+    updateRoomState(onlineMatch.roomId, { [onlineMatch.mySlot + 'Vote']: index }).catch(() => {});
+}
+
+function resolveSongVote(roomId) {
+    const ref = db.collection('rooms').doc(roomId);
+    return db.runTransaction(tx => {
+        return tx.get(ref).then(snap => {
+            const st = snap.data().state;
+            if (st.songIndex !== null && st.songIndex !== undefined) return; // already resolved
+            const songIndex = st.p1Vote === st.p2Vote ? st.p1Vote : (Math.random() < 0.5 ? st.p1Vote : st.p2Vote);
+            tx.update(ref, {
+                'state.songIndex': songIndex,
+                'state.goAtMs': netNow() + 3000,
+                'state.phase': 'playing'
+            });
         });
     });
 }
@@ -845,18 +974,34 @@ function enterOnlineRoom(roomId) {
         if (!onlineMatch.stopHeartbeat) onlineMatch.stopHeartbeat = startPresenceHeartbeat(roomId, onlineMatch.mySlot);
         const oppSlotKey = otherSlot(onlineMatch.mySlot);
 
-        if (!onlineMatch.started) {
-            onlineMatch.started = true;
-            onlineMatch.oppName = room.players[oppSlotKey].username;
-            beginRhythmBattle(room.state.seed, room.state.goAtMs);
-        }
-
-        updateHealthBarDom(room.state.health);
-
         if (room.status === 'finished') {
             if (!onlineMatch.decided) { onlineMatch.decided = true; showRhythmResult(room); }
             return;
         }
+
+        if (room.state.phase === 'voting') {
+            document.getElementById('screen-song-vote').classList.add('on');
+            document.getElementById('song-vote-vs').textContent = t(I18N,'vs_label') + room.players[oppSlotKey].username;
+            const myVote = room.state[onlineMatch.mySlot + 'Vote'];
+            const oppVote = room.state[oppSlotKey + 'Vote'];
+            document.getElementById('song-vote-status').textContent = (myVote != null && oppVote == null) ? t(I18N,'vote_waiting') : '';
+            if (myVote != null && oppVote != null && !onlineMatch.voteResolveAttempted) {
+                onlineMatch.voteResolveAttempted = true;
+                resolveSongVote(roomId).catch(() => { if (onlineMatch) onlineMatch.voteResolveAttempted = false; });
+            }
+            return;
+        }
+
+        // phase === 'playing'
+        document.getElementById('screen-song-vote').classList.remove('on');
+
+        if (!onlineMatch.started) {
+            onlineMatch.started = true;
+            onlineMatch.oppName = room.players[oppSlotKey].username;
+            beginRhythmBattle(room.state.seed, room.state.goAtMs, room.state.songIndex);
+        }
+
+        updateHealthBarDom(room.state.health);
 
         if (onlineMatch.finishRequested) return;
         if (room.state.health <= 0 || room.state.health >= 100) {
@@ -875,15 +1020,17 @@ function enterOnlineRoom(roomId) {
     });
 }
 
-function beginRhythmBattle(seed, goAtMs) {
+function beginRhythmBattle(seed, goAtMs, songIndex) {
     document.getElementById('screen-rhythm').classList.add('on');
-    onlineMatch.chart = generateChart(seed);
+    onlineMatch.song = RHYTHM_SONGS[songIndex];
+    onlineMatch.chart = generateChart(seed, onlineMatch.song.noteCount);
     onlineMatch.chartStartMs = goAtMs;
     document.getElementById('rhythm-label-p1').textContent = onlineMatch.mySlot === 'p1' ? t(I18N,'you_label') : onlineMatch.oppName;
     document.getElementById('rhythm-label-p2').textContent = onlineMatch.mySlot === 'p2' ? t(I18N,'you_label') : onlineMatch.oppName;
     document.getElementById('rhythm-vs').textContent = t(I18N,'vs_label') + onlineMatch.oppName;
+    document.getElementById('rhythm-song-name').textContent = '🎵 ' + onlineMatch.song.name;
     inputMode = 'rhythm';
-    scheduleChartAudio(goAtMs);
+    scheduleChartAudio(goAtMs, onlineMatch.song);
     onlineMatch.rafId = requestAnimationFrame(rhythmTick);
 }
 

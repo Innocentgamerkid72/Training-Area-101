@@ -944,11 +944,15 @@ input[type="range"] {
 }
 .leaf-item.active { opacity: 1; }
 .leaf-item.done    { opacity: 0.12; }
+.leaf-item.green   { animation: leafBob 2.2s ease-in-out infinite; }
 .leaf-item.yellow  { animation: leafBob 2.2s ease-in-out infinite, leafDrift 1.3s ease-in-out infinite; }
 
+/* Every leaf shares one bob timeline (see the JS-side synced animation-delay
+   in renderLeaf) so the whole array visibly moves as a single unit, in both
+   green and yellow rounds -- not just the yellow drift cue. */
 @keyframes leafBob {
     0%, 100% { transform: translate(0, 0); }
-    50%      { transform: translate(3px, -5px); }
+    50%      { transform: translate(6px, -10px); }
 }
 @keyframes leafDrift {
     0%, 100% { translate: 0 0; }

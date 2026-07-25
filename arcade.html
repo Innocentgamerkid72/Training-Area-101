@@ -349,7 +349,7 @@ function makeLeafData(color) {
     return { color, dirIdx, arrowIdx, resolved: false };
 }
 
-function renderLeaf(i) {
+function renderLeaf(i, nowMs) {
     const leaf = gs.leaves[i];
     const item = document.getElementById('leaf-' + i);
     const arrowEl = document.getElementById('leaf-arrow-' + i);
@@ -363,6 +363,16 @@ function renderLeaf(i) {
         item.style.setProperty('--dx', d.dx + 'px');
         item.style.setProperty('--dy', d.dy + 'px');
     }
+    // Anchor every leaf's animation to the same shared clock (round spawn
+    // time) with a negative delay, so a leaf whose class gets reset mid-round
+    // (e.g. reshuffled after a correct answer) snaps right back to the exact
+    // phase the rest of the array is on, instead of restarting from 0 and
+    // drifting out of sync with its neighbors. nowMs is passed in by the
+    // caller (one shared timestamp per render batch) so leaves rendered
+    // together get byte-identical delays rather than drifting by the
+    // fraction of a millisecond each loop iteration takes.
+    const elapsed = (nowMs !== undefined ? nowMs : performance.now()) - gs.arrayStartTime;
+    item.style.animationDelay = (-elapsed) + 'ms';
 }
 
 function spawnArray() {
@@ -370,8 +380,10 @@ function spawnArray() {
     gs.leaves = [];
     for (let i = 0; i < ARRAY_SIZE; i++) gs.leaves.push(makeLeafData(arrayColor));
     gs.activeIdx = 0;
+    gs.arrayStartTime = performance.now();
 
-    for (let i = 0; i < gs.leaves.length; i++) renderLeaf(i);
+    const now = gs.arrayStartTime;
+    for (let i = 0; i < gs.leaves.length; i++) renderLeaf(i, now);
 
     startLeafTurn();
 }
@@ -431,9 +443,10 @@ function resolveLeaf(chosenKey) {
 
     if (gotItRight) {
         // a correct answer reshuffles every leaf still waiting, so you can't scout ahead
+        const now = performance.now();
         for (let i = gs.activeIdx + 1; i < gs.leaves.length; i++) {
             gs.leaves[i] = makeLeafData(leaf.color);
-            renderLeaf(i);
+            renderLeaf(i, now);
         }
     }
 

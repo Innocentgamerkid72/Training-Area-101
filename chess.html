@@ -69,19 +69,32 @@
             </div>
         </div>
         <div class="form-group">
-            <label data-i18n="bot_difficulty">Bot Difficulty</label>
+            <label data-i18n="bot_difficulty">Bot Elo Rating</label>
             <div class="mode-grid" style="grid-template-columns:repeat(3,1fr);">
-                <div class="mode-card diff-card sel" data-depth="1" onclick="pickDifficulty(this)">
-                    <h3 data-i18n="diff_easy_h3">Easy</h3>
-                    <p data-i18n="diff_easy_p">Looks 1 move ahead</p>
+                <div class="mode-card diff-card sel" data-elo="200" onclick="pickDifficulty(this)">
+                    <h3>200 Elo</h3>
+                    <p data-i18n="diff_200_p">Mostly random moves</p>
                 </div>
-                <div class="mode-card diff-card" data-depth="2" onclick="pickDifficulty(this)">
-                    <h3 data-i18n="diff_medium_h3">Medium</h3>
-                    <p data-i18n="diff_medium_p">Looks 2 moves ahead</p>
+                <div class="mode-card diff-card" data-elo="400" onclick="pickDifficulty(this)">
+                    <h3>400 Elo</h3>
+                    <p data-i18n="diff_400_p">Thinks one move ahead</p>
                 </div>
-                <div class="mode-card diff-card" data-depth="3" onclick="pickDifficulty(this)">
-                    <h3 data-i18n="diff_hard_h3">Hard</h3>
-                    <p data-i18n="diff_hard_p">Looks 3 moves ahead</p>
+                <div class="mode-card diff-card" data-elo="600" onclick="pickDifficulty(this)">
+                    <h3>600 Elo</h3>
+                    <p data-i18n="diff_600_p">Thinks a couple moves ahead</p>
+                </div>
+                <div class="mode-card diff-card" data-elo="800" onclick="pickDifficulty(this)">
+                    <h3>800 Elo</h3>
+                    <p data-i18n="diff_800_p">Solid tactical play</p>
+                </div>
+                <div class="mode-card diff-card" data-elo="1000" onclick="pickDifficulty(this)">
+                    <h3>1000 Elo</h3>
+                    <p data-i18n="diff_1000_p">Rarely blunders</p>
+                </div>
+                <div class="mode-card diff-card" data-elo="custom" onclick="pickDifficulty(this)">
+                    <h3 data-i18n="diff_custom_h3">Custom</h3>
+                    <p data-i18n="diff_custom_p">Type any Elo rating</p>
+                    <input type="number" id="custom-elo-input" min="100" max="3000" step="50" value="1200" style="margin-top:8px;" oninput="onCustomEloInput(this)">
                 </div>
             </div>
         </div>
@@ -457,7 +470,7 @@ function getGameStatus(state) {
 }
 
 // ─── BOT (minimax + alpha-beta) ───────────────────────────────────
-function evaluate(state) {
+function evaluate(state, noise) {
     let score = 0;
     for (let r = 0; r < 8; r++) {
         for (let c = 0; c < 8; c++) {
@@ -468,7 +481,24 @@ function evaluate(state) {
             score += pieceColor(p) === 'w' ? s : -s;
         }
     }
+    if (noise) score += (Math.random() * 2 - 1) * noise;
     return score;
+}
+
+// Maps an Elo rating to search depth, blunder chance (probability of playing
+// a random legal move instead of the best one), and evaluation noise — so a
+// single tunable number can produce bots from "plays randomly" to "rarely
+// blunders" without separate hand-tuned difficulty tiers.
+function eloParams(elo) {
+    elo = Math.max(100, Math.min(3000, elo));
+    let depth;
+    if (elo < 400) depth = 1;
+    else if (elo < 700) depth = 2;
+    else if (elo < 1100) depth = 3;
+    else depth = 4;
+    const blunderChance = Math.max(0.02, Math.min(0.85, 0.85 - (elo - 200) / 900));
+    const noise = Math.max(5, Math.min(160, 160 - (elo - 200) * 0.2));
+    return { depth, blunderChance, noise };
 }
 
 function shuffle(arr) {
@@ -480,13 +510,13 @@ function shuffle(arr) {
     return a;
 }
 
-function minimax(state, depth, alpha, beta, color) {
+function minimax(state, depth, alpha, beta, color, noise) {
     const status = getGameStatus(state);
     if (status.over) {
         if (status.reason === 'checkmate') return { score: status.winner === 'w' ? 100000 + depth : -100000 - depth };
         return { score: 0 };
     }
-    if (depth === 0) return { score: evaluate(state) };
+    if (depth === 0) return { score: evaluate(state, noise) };
 
     const moves = shuffle(allLegalMoves(state, color));
     let best = moves[0];
@@ -494,7 +524,7 @@ function minimax(state, depth, alpha, beta, color) {
 
     for (const move of moves) {
         const next = makeMove(state, move.promotion ? { ...move, promoteTo: 'Q' } : move);
-        const result = minimax(next, depth - 1, alpha, beta, color === 'w' ? 'b' : 'w');
+        const result = minimax(next, depth - 1, alpha, beta, color === 'w' ? 'b' : 'w', noise);
         if (color === 'w') {
             if (result.score > bestScore) { bestScore = result.score; best = move; }
             alpha = Math.max(alpha, bestScore);
@@ -532,13 +562,15 @@ const I18N = {
     side_black_p:    { en: 'Bot moves first', zh: '电脑先行' },
     side_random_h3:  { en: 'Random', zh: '随机' },
     side_random_p:   { en: 'Coin flip', zh: '随机决定' },
-    bot_difficulty:  { en: 'Bot Difficulty', zh: '电脑难度' },
-    diff_easy_h3:    { en: 'Easy', zh: '简单' },
-    diff_easy_p:     { en: 'Looks 1 move ahead', zh: '思考 1 步' },
-    diff_medium_h3:  { en: 'Medium', zh: '中等' },
-    diff_medium_p:   { en: 'Looks 2 moves ahead', zh: '思考 2 步' },
-    diff_hard_h3:    { en: 'Hard', zh: '困难' },
-    diff_hard_p:     { en: 'Looks 3 moves ahead', zh: '思考 3 步' },
+    bot_difficulty:  { en: 'Bot Elo Rating', zh: '电脑等级分' },
+    diff_200_p:      { en: 'Mostly random moves', zh: '基本随机走子' },
+    diff_400_p:      { en: 'Thinks one move ahead', zh: '思考 1 步' },
+    diff_600_p:      { en: 'Thinks a couple moves ahead', zh: '思考 2 步' },
+    diff_800_p:      { en: 'Solid tactical play', zh: '扎实的战术走法' },
+    diff_1000_p:     { en: 'Rarely blunders', zh: '很少出现严重失误' },
+    diff_custom_h3:  { en: 'Custom', zh: '自定义' },
+    diff_custom_p:   { en: 'Type any Elo rating', zh: '输入任意等级分' },
+    bot_label:       { en: 'Bot', zh: '电脑' },
     guide_h2:        { en: 'How to Play', zh: '玩法说明' },
     guide_p:         { en: 'Quick rundown before you start', zh: '开始前的简要说明' },
     guide_1:         { en: 'Standard chess rules — tap a piece to select it, legal moves highlight on the board.', zh: '标准国际象棋规则 — 点击棋子选中它，合法走法会在棋盘上高亮显示。' },
@@ -574,7 +606,7 @@ function onLangChange() {
     if (document.getElementById('screen-game').classList.contains('on')) updateHUD();
 }
 
-const cfg = { mode: null, side: 'w', depth: 1 };
+const cfg = { mode: null, side: 'w', elo: 200 };
 let gs = {};
 
 // ─── STEP NAVIGATION ────────────────────────────────────────────
@@ -618,7 +650,25 @@ function pickSide(card) {
 function pickDifficulty(card) {
     document.querySelectorAll('.diff-card').forEach(c => c.classList.remove('sel'));
     card.classList.add('sel');
-    cfg.depth = parseInt(card.dataset.depth, 10);
+    if (card.dataset.elo === 'custom') {
+        syncCustomElo();
+    } else {
+        cfg.elo = parseInt(card.dataset.elo, 10);
+    }
+}
+
+function syncCustomElo() {
+    const input = document.getElementById('custom-elo-input');
+    let v = parseInt(input.value, 10);
+    if (!Number.isFinite(v)) v = 1200;
+    v = Math.max(100, Math.min(3000, v));
+    cfg.elo = v;
+}
+
+function onCustomEloInput(input) {
+    document.querySelectorAll('.diff-card').forEach(c => c.classList.remove('sel'));
+    input.closest('.diff-card').classList.add('sel');
+    syncCustomElo();
 }
 
 function fromBotSettings() {
@@ -654,6 +704,9 @@ function beginGame() {
     };
 
     document.getElementById('screen-game').classList.add('on');
+    document.getElementById('chess-vs').textContent = cfg.mode === 'bot'
+        ? t(I18N, 'vs_label') + t(I18N, 'bot_label') + ' (' + cfg.elo + ' Elo)'
+        : '';
     buildBoardDom();
     renderBoard();
     updateHUD();
@@ -812,11 +865,21 @@ function maybeTriggerBot() {
     const thinkTime = 2000 + Math.random() * 3000; // 2-5s, so the bot doesn't feel instant/robotic
     console.log('[chess] bot will move in', Math.round(thinkTime), 'ms');
     setTimeout(() => {
-        const result = minimax(gs.state, cfg.depth, -Infinity, Infinity, gs.state.turn);
+        const { depth, blunderChance, noise } = eloParams(cfg.elo);
+        const legal = allLegalMoves(gs.state, gs.state.turn);
+        let move = null;
+        if (legal.length) {
+            if (Math.random() < blunderChance) {
+                move = shuffle(legal)[0];
+            } else {
+                const result = minimax(gs.state, depth, -Infinity, Infinity, gs.state.turn, noise);
+                move = result.move || shuffle(legal)[0];
+            }
+            if (move.promotion) move = { ...move, promoteTo: 'Q' };
+        }
         gs.locked = false;
         statusEl.classList.remove('thinking');
-        if (result.move) {
-            const move = result.move.promotion ? { ...result.move, promoteTo: 'Q' } : result.move;
+        if (move) {
             const anims = collectMoveAnimTargets(move);
             gs.state = makeMove(gs.state, move);
             renderBoard();
